@@ -13,7 +13,7 @@ const faqData = [
     category: "Pemesanan",
     questions: [
       {
-        question: "Bagaimana cara memesan minuman di Kopi Zago?",
+        question: "Bagaimana cara memesan minuman di Kopi Jago?",
         answer:
           "Pilih minuman yang kamu inginkan melalui halaman Menu. Tentukan ukuran minuman, tambahkan ke keranjang, kemudian lanjutkan ke checkout untuk menyelesaikan pemesanan.",
       },
@@ -53,9 +53,9 @@ const faqData = [
     category: "Menu dan Minuman",
     questions: [
       {
-        question: "Minuman apa saja yang tersedia di Kopi Zago?",
+        question: "Minuman apa saja yang tersedia di Kopi Jago?",
         answer:
-          "Kamu dapat melihat berbagai pilihan minuman yang tersedia melalui halaman Menu pada website Kopi Zago.",
+          "Kamu dapat melihat berbagai pilihan minuman yang tersedia melalui halaman Menu pada website Kopi Jago.",
       },
       {
         question: "Apakah tersedia pilihan ukuran minuman?",
@@ -73,7 +73,7 @@ const faqData = [
     category: "Akun Customer",
     questions: [
       {
-        question: "Bagaimana cara membuat akun Kopi Zago?",
+        question: "Bagaimana cara membuat akun Kopi Jago?",
         answer:
           "Pilih menu Register atau Daftar, kemudian isi informasi yang diminta pada formulir pendaftaran.",
       },
@@ -95,7 +95,7 @@ const faqData = [
       {
         question: "Apa itu Energy Points?",
         answer:
-          "Energy Points merupakan fitur poin yang tersedia di Kopi Zago. Informasi mengenai poin dapat dilihat melalui halaman Energy Rewards.",
+          "Energy Points merupakan fitur poin yang tersedia di Kopi Jago. Informasi mengenai poin dapat dilihat melalui halaman Energy Rewards.",
       },
       {
         question: "Di mana saya bisa melihat jumlah poin?",
@@ -110,7 +110,7 @@ const faqData = [
       {
         question: "Bagaimana jika saya mengalami kendala saat menggunakan website?",
         answer:
-          "Kamu dapat menghubungi admin melalui fitur bantuan atau live chat yang tersedia pada website Kopi Zago.",
+          "Kamu dapat menghubungi admin melalui fitur bantuan atau live chat yang tersedia pada website Kopi Jago.",
       },
       {
         question: "Bagaimana jika pesanan saya bermasalah?",
@@ -125,7 +125,7 @@ function FAQPage() {
   return (
     <CustomerShell
       title="Frequently Asked Questions"
-      subtitle="Temukan jawaban dari pertanyaan yang sering diajukan oleh customer Kopi Zago."
+      subtitle="Temukan jawaban dari pertanyaan yang sering diajukan oleh customer Kopi Jago."
     >
       <div className="mx-auto max-w-4xl space-y-8">
         {faqData.map((section, sectionIndex) => (
@@ -158,7 +158,7 @@ function FAQPage() {
             Masih membutuhkan bantuan?
           </h2>
           <p className="mt-2 text-sm text-ink-foreground/70">
-            Jika pertanyaanmu belum terjawab, silakan hubungi admin Kopi Zago
+            Jika pertanyaanmu belum terjawab, silakan hubungi admin Kopi Jago
             melalui fitur bantuan yang tersedia.
           </p>
         </div>
