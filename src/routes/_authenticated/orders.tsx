@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { createMidtransPayment } from "@/lib/midtrans.functions";
+import { paySnap } from "@/lib/midtrans-client";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, errorMessage } from "@/lib/auth";
@@ -60,6 +63,20 @@ function OrdersPage() {
   const orders = useQuery(ordersQuery(session?.user.id));
   const [tab, setTab] = useState<string>("all");
   const [receiptId, setReceiptId] = useState<number | null>(null);
+  const payFn = useServerFn(createMidtransPayment);
+  async function payMidtrans(orderId: number) {
+    try {
+      const p = await payFn({ data: { orderId } });
+      await paySnap(p, {
+        onSuccess: () => { toast.success("Pembayaran diterima"); queryClient.invalidateQueries(); },
+        onPending: () => { toast("Menunggu pembayaran kamu"); queryClient.invalidateQueries(); },
+        onError: () => toast.error("Pembayaran gagal"),
+        onClose: () => queryClient.invalidateQueries(),
+      });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
   const [payId, setPayId] = useState<number | null>(null);
 
   const all = orders.data ?? [];
@@ -106,6 +123,7 @@ function OrdersPage() {
           {list.map((o) => {
             const visible = o.order_items.slice(0, 3);
             const more = o.order_items.length - visible.length;
+            const midtransPending = o.payment_method === "midtrans" && o.payment_status === "pending" && o.status === "pending";
             const qrisPending = o.payment_method === "qris" && o.payment_status === "pending" && o.status === "pending";
             return (
               <div key={o.id} className="jago-card p-5">
@@ -133,6 +151,7 @@ function OrdersPage() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                   <span className="font-display font-black">Total: <span className="text-primary">{formatRupiah(o.total_amount)}</span></span>
                   <div className="flex flex-wrap gap-2">
+                    {midtransPending && <Button variant="jago" size="sm" onClick={() => payMidtrans(o.id)}>Bayar</Button>}
                     {qrisPending && <Button variant="jago" size="sm" onClick={() => setPayId(o.id)}>Bayar QRIS</Button>}
                     {(o.status === "pending" || o.status === "confirmed") && (
                       <Button variant="outline" size="sm" onClick={() => cancel(o)}>Batalkan</Button>

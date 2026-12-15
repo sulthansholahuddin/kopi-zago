@@ -86,6 +86,7 @@ export function paymentMethodLabel(method: string | null | undefined): string {
     qris: "QRIS",
     bank_transfer: "Transfer Bank",
     ewallet: "E-Wallet",
+    midtrans: "Midtrans",
   };
   return map[method] ?? method;
 }
