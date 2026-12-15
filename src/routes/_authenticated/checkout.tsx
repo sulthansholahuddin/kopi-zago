@@ -8,7 +8,13 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, errorMessage } from "@/lib/auth";
 import { cartQuery } from "@/lib/queries";
-import { energyForOrder, formatRupiah, SIZE_LABELS } from "@/lib/jago";
+import {
+  BANKS,
+  energyForOrder,
+  formatRupiah,
+  SIZE_LABELS,
+  type BankCode,
+} from "@/lib/jago";
 import { FALLBACK_DRINK_IMAGE } from "@/lib/assets";
 import {
   CustomerShell,
@@ -68,10 +74,18 @@ function Checkout() {
 
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+
+  // Metode pembayaran yang dipilih customer.
   const [paymentChoice, setPaymentChoice] =
     useState<PaymentChoice>("qris");
+
+  // Bank yang dipilih customer.
+  const [selectedBank, setSelectedBank] =
+    useState<BankCode | null>(null);
+
   const [activePayment, setActivePayment] =
     useState<PaymentChoice | null>(null);
+
   const [qrisPayment, setQrisPayment] =
     useState<QrisPayment | null>(null);
 
@@ -88,38 +102,64 @@ function Checkout() {
 
     if (!error && data) {
       setPlaced((current) =>
-        current ? { ...current, ...data, items: current.items } : current,
+        current
+          ? { ...current, ...data, items: current.items }
+          : current,
       );
     }
 
     queryClient.invalidateQueries();
   }
 
+  // Membuat pembayaran QRIS melalui Midtrans.
   async function openQris(orderId: number) {
-    const result = await qrisFn({ data: { orderId } });
+    const result = await qrisFn({
+      data: { orderId },
+    });
+
     setQrisPayment(result as QrisPayment);
     toast.success("QRIS berhasil dibuat");
   }
 
+  // Proses checkout.
   async function submit() {
     if (submitting) return;
+
+    // Validasi pilihan bank.
+    if (paymentChoice === "bank" && !selectedBank) {
+      toast.error("Pilih bank tujuan terlebih dahulu.");
+      return;
+    }
 
     setSubmitting(true);
     setQrisPayment(null);
     setActivePayment(paymentChoice);
 
-    // QRIS menggunakan Midtrans Core API.
-    // Bank menggunakan aturan pembayaran lama di database.
+    /*
+     * QRIS tetap menggunakan Midtrans.
+     * Pembayaran bank menggunakan kode bank
+     * yang dipilih customer.
+     */
     const paymentMethod =
-      paymentChoice === "qris" ? "midtrans" : "bank_transfer";
+      paymentChoice === "qris"
+        ? "midtrans"
+        : selectedBank!;
 
-    const { data, error } = await supabase.rpc("place_order", {
-      p_payment_method: paymentMethod,
-    });
+    const { data, error } = await supabase.rpc(
+      "place_order",
+      {
+        p_payment_method: paymentMethod,
+      },
+    );
 
     if (error) {
       setSubmitting(false);
-      toast.error("Gagal memproses pesanan: " + errorMessage(error));
+
+      toast.error(
+        "Gagal memproses pesanan: " +
+          errorMessage(error),
+      );
+
       return;
     }
 
@@ -130,10 +170,16 @@ function Checkout() {
 
     try {
       if (paymentChoice === "qris") {
+        // Tidak mengubah alur QRIS.
         await openQris(order.id);
       } else {
-        // Pembayaran bank mengikuti fungsi lama:
-        // payment_status = paid dan status = completed.
+        /*
+         * Pembayaran bank mengikuti mekanisme
+         * database yang sudah tersedia.
+         *
+         * payment_status = paid
+         * status = completed
+         */
         toast.success("Pesanan berhasil diselesaikan");
       }
     } catch (error) {
@@ -143,6 +189,7 @@ function Checkout() {
     }
   }
 
+  // Membuat ulang QRIS jika diperlukan.
   async function retryQris() {
     if (!placed || submitting) return;
 
@@ -157,7 +204,10 @@ function Checkout() {
     }
   }
 
-  // Polling hanya untuk QRIS yang masih menunggu pembayaran.
+  /*
+   * Polling status pembayaran.
+   * Tetap digunakan untuk QRIS yang masih pending.
+   */
   useEffect(() => {
     if (
       !placed ||
@@ -172,9 +222,18 @@ function Checkout() {
     return () => clearInterval(timer);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placed?.id, placed?.payment_status, placed?.status]);
+  }, [
+    placed?.id,
+    placed?.payment_status,
+    placed?.status,
+  ]);
 
-  if (!cart.isLoading && items.length === 0 && !placed) {
+  // Tampilan ketika keranjang kosong.
+  if (
+    !cart.isLoading &&
+    items.length === 0 &&
+    !placed
+  ) {
     return (
       <CustomerShell title="Checkout">
         <EmptyState
@@ -199,8 +258,12 @@ function Checkout() {
         <LoadingBlock />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+
+          {/* DETAIL PESANAN */}
           <div className="jago-card p-7">
-            <h2 className="text-lg text-ink">Detail Pesanan</h2>
+            <h2 className="text-lg text-ink">
+              Detail Pesanan
+            </h2>
 
             <ul className="mt-4 divide-y">
               {items.map((item) => (
@@ -209,15 +272,22 @@ function Checkout() {
                   className="flex items-center gap-4 py-3"
                 >
                   <img
-                    src={item.image_url ?? FALLBACK_DRINK_IMAGE}
+                    src={
+                      item.image_url ??
+                      FALLBACK_DRINK_IMAGE
+                    }
                     alt={item.name}
                     className="h-16 w-16 rounded-lg object-contain"
                   />
 
                   <div className="flex-1">
-                    <p className="font-semibold">{item.name}</p>
+                    <p className="font-semibold">
+                      {item.name}
+                    </p>
+
                     <p className="text-sm text-muted-foreground">
-                      {SIZE_LABELS[item.size]} · x{item.qty}
+                      {SIZE_LABELS[item.size]} · x
+                      {item.qty}
                     </p>
                   </div>
 
@@ -228,11 +298,14 @@ function Checkout() {
               ))}
             </ul>
 
+            {/* PILIH METODE PEMBAYARAN */}
             <h2 className="mt-8 text-lg text-ink">
               Metode Pembayaran
             </h2>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
+
+              {/* METODE QRIS */}
               <button
                 type="button"
                 disabled={submitting}
@@ -251,12 +324,14 @@ function Checkout() {
                   <span className="jago-label block text-sm">
                     QRIS
                   </span>
+
                   <span className="mt-1 block text-xs text-muted-foreground">
                     QR Code dinamis dari Midtrans.
                   </span>
                 </span>
               </button>
 
+              {/* METODE TRANSFER BANK */}
               <button
                 type="button"
                 disabled={submitting}
@@ -275,20 +350,68 @@ function Checkout() {
                   <span className="jago-label block text-sm">
                     Transfer Bank
                   </span>
+
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    Mengikuti alur pembayaran bank lama.
+                    Pilih bank sebelum menyelesaikan pesanan.
                   </span>
                 </span>
               </button>
             </div>
 
+            {/* PILIH BANK */}
+            {paymentChoice === "bank" && (
+              <div className="mt-5 rounded-xl border border-border p-4">
+                <h3 className="font-semibold text-ink">
+                  Pilih Bank
+                </h3>
+
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Pilih bank yang akan digunakan untuk pembayaran pesanan.
+                </p>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {BANKS.map((bank) => (
+                    <button
+                      key={bank.code}
+                      type="button"
+                      disabled={submitting}
+                      aria-pressed={
+                        selectedBank === bank.code
+                      }
+                      onClick={() =>
+                        setSelectedBank(bank.code)
+                      }
+                      className={`rounded-lg border-2 px-3 py-3 text-sm font-semibold transition ${
+                        selectedBank === bank.code
+                          ? "border-primary bg-accent text-primary"
+                          : "border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {bank.name}
+                    </button>
+                  ))}
+                </div>
+
+                {!selectedBank && (
+                  <p className="mt-3 text-xs text-warning">
+                    Bank wajib dipilih sebelum pesanan dapat diselesaikan.
+                  </p>
+                )}
+              </div>
+            )}
+
             <p className="mt-3 text-xs text-muted-foreground">
-              Pilih salah satu metode pembayaran sebelum melanjutkan pesanan.
+              {paymentChoice === "qris"
+                ? "Pilih QRIS untuk melanjutkan pembayaran melalui Midtrans."
+                : "Pilih salah satu bank sebelum menyelesaikan pesanan."}
             </p>
           </div>
 
+          {/* RINGKASAN PESANAN */}
           <aside className="jago-card h-fit p-7">
-            <h2 className="text-lg text-ink">Ringkasan Pesanan</h2>
+            <h2 className="text-lg text-ink">
+              Ringkasan Pesanan
+            </h2>
 
             <dl className="mt-4 space-y-2 text-sm">
               {items.map((item) => (
@@ -297,26 +420,39 @@ function Checkout() {
                   className="flex justify-between gap-3"
                 >
                   <dt className="text-muted-foreground">
-                    {item.name} ({SIZE_LABELS[item.size]}) x{item.qty}
+                    {item.name} ({SIZE_LABELS[item.size]}) x
+                    {item.qty}
                   </dt>
-                  <dd>{formatRupiah(item.subtotal)}</dd>
+
+                  <dd>
+                    {formatRupiah(item.subtotal)}
+                  </dd>
                 </div>
               ))}
 
               <div className="flex justify-between border-t pt-3">
-                <dt className="text-muted-foreground">Subtotal</dt>
+                <dt className="text-muted-foreground">
+                  Subtotal
+                </dt>
+
                 <dd className="font-semibold">
                   {formatRupiah(subtotal)}
                 </dd>
               </div>
 
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Ongkir</dt>
-                <dd className="font-semibold text-success">GRATIS</dd>
+                <dt className="text-muted-foreground">
+                  Ongkir
+                </dt>
+
+                <dd className="font-semibold text-success">
+                  GRATIS
+                </dd>
               </div>
 
               <div className="flex justify-between border-t pt-3 font-display text-lg font-black">
                 <dt>Total</dt>
+
                 <dd className="text-primary">
                   {formatRupiah(subtotal)}
                 </dd>
@@ -332,13 +468,20 @@ function Checkout() {
               variant="jagoOutline"
               className="mt-5 h-12 w-full"
             >
-              <Link to="/orders">Cek Detail Pesanan</Link>
+              <Link to="/orders">
+                Cek Detail Pesanan
+              </Link>
             </Button>
 
+            {/* TOMBOL CHECKOUT */}
             <Button
               variant="jago"
               className="mt-3 h-12 w-full"
-              disabled={submitting}
+              disabled={
+                submitting ||
+                (paymentChoice === "bank" &&
+                  !selectedBank)
+              }
               onClick={submit}
             >
               {submitting
@@ -351,22 +494,33 @@ function Checkout() {
             <p className="mt-3 text-center text-[11px] text-muted-foreground">
               {paymentChoice === "qris"
                 ? "Pembayaran QRIS diproses melalui Midtrans."
-                : "Pembayaran bank menggunakan mekanisme lama."}
+                : selectedBank
+                  ? `Bank dipilih: ${
+                      BANKS.find(
+                        (bank) =>
+                          bank.code === selectedBank,
+                      )?.name
+                    }. Pembayaran mengikuti mekanisme bank yang sudah tersedia.`
+                  : "Pilih bank terlebih dahulu untuk melanjutkan."}
             </p>
           </aside>
         </div>
       )}
 
+      {/* DIALOG HASIL CHECKOUT */}
       <Dialog
         open={placed !== null}
         onOpenChange={(open) => {
-          if (!open) navigate({ to: "/orders" });
+          if (!open) {
+            navigate({ to: "/orders" });
+          }
         }}
       >
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {activePayment === "qris" && placed?.payment_status !== "paid"
+              {activePayment === "qris" &&
+              placed?.payment_status !== "paid"
                 ? "Pembayaran QRIS"
                 : "Struk Digital"}
             </DialogTitle>
@@ -374,6 +528,8 @@ function Checkout() {
 
           {placed && (
             <div className="space-y-5">
+
+              {/* TAMPILAN PEMBAYARAN QRIS */}
               {placed.payment_status === "pending" &&
                 placed.status !== "cancelled" &&
                 activePayment === "qris" && (
@@ -402,7 +558,9 @@ function Checkout() {
                         </p>
 
                         <p className="text-xl font-bold">
-                          {formatRupiah(Number(placed.total_amount))}
+                          {formatRupiah(
+                            Number(placed.total_amount),
+                          )}
                         </p>
 
                         {qrisPayment.expiresAt && (
@@ -440,18 +598,21 @@ function Checkout() {
                   </>
                 )}
 
+              {/* STATUS PEMBAYARAN BERHASIL */}
               {placed.payment_status === "paid" && (
                 <div className="rounded-lg bg-accent p-4 text-center text-sm font-semibold">
                   Pembayaran berhasil dan pesanan telah diselesaikan.
                 </div>
               )}
 
+              {/* STATUS DIBATALKAN */}
               {placed.status === "cancelled" && (
                 <div className="rounded-lg bg-accent p-4 text-center text-sm">
                   Pesanan ini sudah dibatalkan.
                 </div>
               )}
 
+              {/* STRUK DIGITAL */}
               <Receipt
                 order={placed}
                 success={
@@ -464,7 +625,9 @@ function Checkout() {
               <Button
                 variant="jago"
                 className="h-11 w-full"
-                onClick={() => navigate({ to: "/orders" })}
+                onClick={() =>
+                  navigate({ to: "/orders" })
+                }
               >
                 Lihat Pesanan Saya
               </Button>
